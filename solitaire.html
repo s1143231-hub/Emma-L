@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>接龍遊戲</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #006400;
+            min-height: 100vh;
+            padding: 20px;
+            user-select: none;
+        }
+
+        .game-title {
+            text-align: center;
+            color: #ffd700;
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .game-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .top-section {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 30px;
+        }
+
+        .stock-pile {
+            display: flex;
+            gap: 10px;
+        }
+
+        .card {
+            width: 80px;
+            height: 112px;
+            border-radius: 6px;
+            background: white;
+            border: 2px solid #333;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+            box-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+            box-shadow: 3px 3px 8px rgba(0,0,0,0.4);
+        }
+
+        .card.red {
+            color: #d40000;
+        }
+
+        .card.black {
+            color: #000;
+        }
+
+        .card .suit {
+            position: absolute;
+            font-size: 1.8rem;
+        }
+
+        .card .suit.top-left {
+            top: 5px;
+            left: 5px;
+        }
+
+        .card .suit.bottom-right {
+            bottom: 5px;
+            right: 5px;
+            transform: rotate(180deg);
+        }
+
+        .card .value {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .card.face-down {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            border: 2px solid #fff;
+            cursor: pointer;
+        }
+
+        .card.face-down::after {
+            content: '';
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            right: 5px;
+            bottom: 5px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 3px;
+            background: repeating-linear-gradient(
+                45deg,
+                transparent,
+                transparent 3px,
+                rgba(255,255,255,0.1) 3px,
+                rgba(255,255,255,0.1) 6px
+            );
+        }
+
+        .card.dragging {
+            opacity: 0.8;
+            z-index: 1000;
+            cursor: grabbing;
+            position: fixed;
+            pointer-events: none;
+        }
+
+        .dragging .card {
+            position: absolute;
+            top: 0 !important;
+            left: 0;
+        }
+
+        .tableau-column {
+            cursor: pointer;
+        }
+
+        .tableau-column.drag-over {
+            background: rgba(255,215,0,0.2);
+            border-radius: 6px;
+        }
+
+        .tableau-column.drag-over .card:last-child {
+            box-shadow: 0 5px 15px rgba(255,215,0,0.5);
+        }
+
+        .foundation.drag-over {
+            background: rgba(255,215,0,0.3);
+            border-color: #fff;
+        }
+
+        .foundations {
+            display: flex;
+            gap: 10px;
+        }
+
+        .foundation {
+            width: 80px;
+            height: 112px;
+            border: 2px dashed #ffd700;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .foundation .placeholder {
+            color: #ffd700;
+            font-size: 2rem;
+            opacity: 0.5;
+        }
+
+        .tableau {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .tableau-column {
+            width: 80px;
+            min-height: 400px;
+            position: relative;
+        }
+
+        .tableau-column .card {
+            position: absolute;
+        }
+
+        .tableau-column .card:not(:first-child) {
+            top: 35px;
+        }
+
+        .card.selected {
+            box-shadow: 0 0 0 3px #ffd700, 3px 3px 8px rgba(0,0,0,0.5);
+            transform: translateY(-5px);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .btn {
+            padding: 10px 25px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: bold;
+        }
+
+        .btn-primary {
+            background: #ffd700;
+            color: #333;
+        }
+
+        .btn-primary:hover {
+            background: #ffed4a;
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background: #fff;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #f0f0f0;
+        }
+
+        .score-display {
+            text-align: center;
+            color: #ffd700;
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+        }
+
+        .win-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            color: #ffd700;
+            padding: 40px 60px;
+            border-radius: 15px;
+            text-align: center;
+            font-size: 2rem;
+            z-index: 2000;
+            display: none;
+            box-shadow: 0 0 50px rgba(255,215,0,0.5);
+        }
+
+        .win-message.show {
+            display: block;
+            animation: winPop 0.5s ease;
+        }
+
+        @keyframes winPop {
+            0% { transform: translate(-50%, -50%) scale(0); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .hint-highlight {
+            animation: hintPulse 0.5s ease-in-out 3;
+            box-shadow: 0 0 15px #00ff00 !important;
+        }
+
+        .hint-target {
+            animation: hintTargetPulse 0.5s ease-in-out 3;
+            box-shadow: 0 0 15px #00ff00;
+        }
+
+        .hint-animation {
+            animation: hintPulse 0.5s ease-in-out 3;
+        }
+
+        @keyframes hintPulse {
+            0%, 100% { box-shadow: 0 0 0 rgba(0, 255, 0, 0); }
+            50% { box-shadow: 0 0 20px rgba(0, 255, 0, 0.8); transform: translateY(-5px); }
+        }
+
+        @keyframes hintTargetPulse {
+            0%, 100% { box-shadow: 0 0 0 rgba(0, 255, 0, 0); }
+            50% { box-shadow: 0 0 25px rgba(0, 255, 0, 1); }
+        }
+    </style>
+</head>
+<body>
+    <h1 class="game-title">�接龍</h1>
+    <div class="score-display">分數: <span id="score">0</span></div>
+    <div class="game-container">
+        <div class="top-section">
+            <div class="stock-pile">
+                <div class="card face-down" id="stock" onclick="drawCard()"></div>
+                <div class="card face-down" id="waste" onclick="resetStock()"></div>
+            </div>
+            <div class="foundations">
+                <div class="foundation" id="foundation-0" data-suit="hearts">
+                    <span class="placeholder">♥</span>
+                </div>
+                <div class="foundation" id="foundation-1" data-suit="diamonds">
+                    <span class="placeholder">♦</span>
+                </div>
+                <div class="foundation" id="foundation-2" data-suit="clubs">
+                    <span class="placeholder">♣</span>
+                </div>
+                <div class="foundation" id="foundation-3" data-suit="spades">
+                    <span class="placeholder">♠</span>
+                </div>
+            </div>
+        </div>
+        <div class="tableau" id="tableau"></div>
+    </div>
+    <div class="controls">
+        <button class="btn btn-primary" onclick="newGame()">新遊戲</button>
+        <button class="btn btn-secondary" onclick="undo()">悔一步</button>
+        <button class="btn btn-secondary" onclick="showHint()">提示</button>
+    </div>
+    <div class="win-message" id="winMessage">
+        🎉 恭喜通關！ 🎉
+        <br>
+        <button class="btn btn-primary" onclick="newGame()" style="margin-top: 20px;">再玩一次</button>
+    </div>
+
+    <script>
+        const suits = ['♥', '♦', '♣', '♠'];
+        const suitNames = ['hearts', 'diamonds', 'clubs', 'spades'];
+        const values = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+        
+        let stock = [];
+        let waste = [];
+        let foundations = [[], [], [], []];
+        let tableau = [[], [], [], [], [], [], []];
+        let score = 0;
+        let history = [];
+
+        let draggedCard = null;
+        let draggedCards = [];
+        let dragSource = null;
+        let dragSourceCol = null;
+        let dragSourceIndex = null;
+
+        function createDeck() {
+            let deck = [];
+            for (let s = 0; s < 4; s++) {
+                for (let v = 0; v < 13; v++) {
+                    deck.push({
+                        suit: suits[s],
+                        suitName: suitNames[s],
+                        value: values[v],
+                        rank: v + 1,
+                        color: s < 2 ? 'red' : 'black'
+                    });
+                }
+            }
+            return deck;
+        }
+
+        function shuffle(deck) {
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function newGame() {
+            document.getElementById('winMessage').classList.remove('show');
+            const deck = shuffle(createDeck());
+            stock = [];
+            waste = [];
+            foundations = [[], [], [], []];
+            tableau = [[], [], [], [], [], [], []];
+            score = 0;
+            history = [];
+
+            let cardIndex = 0;
+            for (let col = 0; col < 7; col++) {
+                for (let row = 0; row <= col; row++) {
+                    const card = deck[cardIndex++];
+                    card.faceUp = row === col;
+                    tableau[col].push(card);
+                }
+            }
+
+            while (cardIndex < 52) {
+                stock.push(deck[cardIndex++]);
+            }
+
+            render();
+        }
+
+        function saveState() {
+            history.push({
+                stock: JSON.parse(JSON.stringify(stock)),
+                waste: JSON.parse(JSON.stringify(waste)),
+                foundations: JSON.parse(JSON.stringify(foundations)),
+                tableau: JSON.parse(JSON.stringify(tableau)),
+                score: score
+            });
+            if (history.length > 20) history.shift();
+        }
+
+        function undo() {
+            if (history.length === 0) return;
+            const state = history.pop();
+            stock = state.stock;
+            waste = state.waste;
+            foundations = state.foundations;
+            tableau = state.tableau;
+            score = state.score;
+            render();
+        }
+
+        function drawCard() {
+            saveState();
+            if (stock.length === 0) return;
+            const card = stock.pop();
+            card.faceUp = true;
+            waste.push(card);
+            render();
+        }
+
+        function resetStock() {
+            saveState();
+            if (waste.length === 0) return;
+            while (waste.length > 0) {
+                const card = waste.pop();
+                card.faceUp = false;
+                stock.push(card);
+            }
+            render();
+        }
+
+        function canPlaceOnFoundation(card, foundationIndex) {
+            const foundation = foundations[foundationIndex];
+            if (foundation.length === 0) {
+                return card.rank === 1;
+            }
+            const topCard = foundation[foundation.length - 1];
+            return card.suit === topCard.suit && card.rank === topCard.rank + 1;
+        }
+
+        function canPlaceOnTableau(card, tableauIndex) {
+            const column = tableau[tableauIndex];
+            if (column.length === 0) {
+                return card.rank === 13;
+            }
+            const topCard = column[column.length - 1];
+            if (!topCard.faceUp) return false;
+            return card.color !== topCard.color && card.rank === topCard.rank - 1;
+        }
+
+        function clickCard(location, colIndex, cardIndex) {
+            saveState();
+            let cards = [];
+            
+            if (location === 'waste') {
+                if (waste.length === 0) return;
+                cards = [waste[waste.length - 1]];
+            } else if (location === 'tableau') {
+                const column = tableau[colIndex];
+                if (cardIndex < 0 || !column[cardIndex].faceUp) return;
+                cards = column.slice(cardIndex);
+            } else if (location === 'foundation') {
+                return;
+            }
+
+            tryPlaceCards(cards, location, colIndex, cardIndex);
+        }
+
+        function tryPlaceCards(cards, fromLocation, fromCol, fromIndex) {
+            if (cards.length === 0) return;
+
+            for (let i = 0; i < 4; i++) {
+                if (cards.length === 1 && canPlaceOnFoundation(cards[0], i)) {
+                    console.log('Placing on foundation', i, cards[0]);
+                    foundations[i].push(cards[0]);
+                    if (fromLocation === 'waste') {
+                        waste.pop();
+                    } else if (fromLocation === 'tableau') {
+                        tableau[fromCol].splice(fromIndex);
+                        if (tableau[fromCol].length > 0) {
+                            tableau[fromCol][tableau[fromCol].length - 1].faceUp = true;
+                        }
+                    }
+                    score += 10;
+                    render();
+                    checkWin();
+                    return;
+                }
+            }
+
+            for (let i = 0; i < 7; i++) {
+                if (canPlaceOnTableau(cards[0], i)) {
+                    console.log('Adding to tableau column', i, 'cards:', cards.map(c => c.value + c.suit));
+                    tableau[i] = tableau[i].concat(cards);
+                    if (fromLocation === 'waste') {
+                        waste.pop();
+                    } else if (fromLocation === 'tableau') {
+                        console.log('Removing from source column', fromCol, 'index', fromIndex);
+                        tableau[fromCol].splice(fromIndex);
+                        if (tableau[fromCol].length > 0) {
+                            tableau[fromCol][tableau[fromCol].length - 1].faceUp = true;
+                        }
+                    }
+                    score += 5;
+                    render();
+                    return;
+                }
+            }
+        }
+
+        function handleFoundationClick(foundationIndex) {
+            const foundation = foundations[foundationIndex];
+            if (foundation.length === 0) return;
+            
+            const card = foundation[foundation.length - 1];
+            
+            for (let i = 0; i < 7; i++) {
+                if (canPlaceOnTableau(card, i)) {
+                    saveState();
+                    foundation.pop();
+                    tableau[i].push(card);
+                    score -= 10;
+                    render();
+                    return;
+                }
+            }
+        }
+
+        function checkWin() {
+            const totalCards = foundations.reduce((sum, f) => sum + f.length, 0);
+            if (totalCards === 52) {
+                document.getElementById('winMessage').classList.add('show');
+            }
+        }
+
+        function startDrag(e, location, colIndex, cardIndex) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            let cards = [];
+            
+            if (location === 'waste') {
+                if (waste.length === 0) return;
+                cards = [waste[waste.length - 1]];
+            } else if (location === 'tableau') {
+                const column = tableau[colIndex];
+                if (cardIndex < 0 || !column[cardIndex].faceUp) return;
+                cards = column.slice(cardIndex);
+            } else if (location === 'foundation') {
+                const foundation = foundations[colIndex];
+                if (foundation.length === 0) return;
+                cards = [foundation[foundation.length - 1]];
+            }
+
+            if (cards.length === 0) return;
+
+            const cardEls = document.querySelectorAll('.tableau-column')[colIndex]?.querySelectorAll('.card') || [];
+            const startCard = e.target.closest('.card');
+            
+            draggedCards = cards;
+            dragSource = location;
+            dragSourceCol = colIndex;
+            dragSourceIndex = cardIndex;
+
+            if (location === 'tableau' && cards.length > 1) {
+                const cardContainer = cardEls[cardIndex]?.parentElement;
+                if (cardContainer) {
+                    const rect = startCard.getBoundingClientRect();
+                    draggedCard = startCard.cloneNode(true);
+                    draggedCard.classList.add('dragging');
+                    draggedCard.style.position = 'fixed';
+                    draggedCard.style.left = rect.left + 'px';
+                    draggedCard.style.top = rect.top + 'px';
+                    draggedCard.style.width = '80px';
+                    draggedCard.style.height = (112 + 30 * (cards.length - 1)) + 'px';
+                    
+                    let stackHtml = '';
+                    cards.forEach((card, i) => {
+                        stackHtml += renderCard(card, '', '');
+                    });
+                    draggedCard.innerHTML = stackHtml;
+                    draggedCard.querySelectorAll('.card').forEach((c, i) => {
+                        c.style.position = 'absolute';
+                        c.style.top = (i * 30) + 'px';
+                    });
+                    document.body.appendChild(draggedCard);
+                }
+            } else {
+                draggedCard = startCard;
+                draggedCard.classList.add('dragging');
+            }
+
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', endDrag);
+        }
+
+function onDrag(e) {
+            if (!draggedCard) return;
+            draggedCard.style.left = (e.clientX - 40) + 'px';
+            draggedCard.style.top = (e.clientY - 56) + 'px';
+             
+            let closestCol = -1;
+            let closestDist = Infinity;
+            
+            document.querySelectorAll('.tableau-column').forEach((col, i) => {
+                col.classList.remove('drag-over');
+                const rect = col.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const dist = Math.abs(e.clientX - centerX);
+                if (dist < 60 && dist < closestDist) {
+                    closestDist = dist;
+                    closestCol = i;
+                }
+            });
+            
+            if (closestCol >= 0) {
+                document.getElementById('tableau-col-' + closestCol).classList.add('drag-over');
+            }
+            
+            document.querySelectorAll('.foundation').forEach(f => {
+                f.classList.remove('drag-over');
+                const rect = f.getBoundingClientRect();
+                if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    f.classList.add('drag-over');
+                }
+            });
+        }
+
+        function endDrag(e) {
+            if (!draggedCard) return;
+             
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', endDrag);
+            draggedCard.classList.remove('dragging');
+            draggedCard.remove();
+            draggedCard = null;
+             
+            const sourceData = {
+                location: dragSource,
+                col: dragSourceCol,
+                index: dragSourceIndex,
+                cards: draggedCards.map(c => c.value + c.suit)
+            };
+            
+            let placed = false;
+             
+            document.querySelectorAll('.foundation').forEach(f => {
+                if (f.classList.contains('drag-over') && draggedCards.length === 1) {
+                    const foundationIndex = parseInt(f.id.split('-')[1]);
+                    if (canPlaceOnFoundation(draggedCards[0], foundationIndex)) {
+                        saveState();
+                        foundations[foundationIndex].push(draggedCards[0]);
+                        if (dragSource === 'waste') {
+                            waste.pop();
+                        } else if (dragSource === 'tableau') {
+                            tableau[dragSourceCol].splice(dragSourceIndex);
+                            if (tableau[dragSourceCol].length > 0) {
+                                tableau[dragSourceCol][tableau[dragSourceCol].length - 1].faceUp = true;
+                            }
+                        } else if (dragSource === 'foundation') {
+                            foundations[dragSourceCol].pop();
+                        }
+                        score += 10;
+                        placed = true;
+                    }
+                }
+                f.classList.remove('drag-over');
+            });
+             
+            if (!placed) {
+                document.querySelectorAll('.tableau-column').forEach((col, i) => {
+                    if (col.classList.contains('drag-over')) {
+                        if (canPlaceOnTableau(draggedCards[0], i)) {
+                            saveState();
+                            tableau[i] = tableau[i].concat(draggedCards);
+                            if (dragSource === 'waste') {
+                                waste.pop();
+                            } else if (dragSource === 'tableau') {
+                                tableau[dragSourceCol].splice(dragSourceIndex);
+                                if (tableau[dragSourceCol].length > 0) {
+                                    tableau[dragSourceCol][tableau[dragSourceCol].length - 1].faceUp = true;
+                                }
+                            } else if (dragSource === 'foundation') {
+                                foundations[dragSourceCol].pop();
+                            }
+                            score += 5;
+                            placed = true;
+                        }
+                    }
+                    col.classList.remove('drag-over');
+                });
+            }
+             
+            console.log('Drop result:', { placed, sourceData, tableauState: tableau.map(c => c.length) });
+             
+            draggedCards = [];
+            dragSource = null;
+            dragSourceCol = null;
+            dragSourceIndex = null;
+             
+            render();
+            if (placed) checkWin();
+        }
+
+        function showHint() {
+            const sources = [];
+            
+            if (waste.length > 0) {
+                sources.push({ location: 'waste', colIndex: 0, cardIndex: 0, cards: [waste[waste.length - 1]] });
+            }
+            
+            for (let col = 0; col < 7; col++) {
+                const column = tableau[col];
+                for (let i = 0; i < column.length; i++) {
+                    if (column[i].faceUp) {
+                        sources.push({ location: 'tableau', colIndex: col, cardIndex: i, cards: column.slice(i) });
+                    }
+                }
+            }
+            
+            for (let f = 0; f < 4; f++) {
+                if (foundations[f].length > 0) {
+                    sources.push({ location: 'foundation', colIndex: f, cardIndex: 0, cards: [foundations[f][foundations[f].length - 1]] });
+                }
+            }
+            
+            for (const source of sources) {
+                for (let f = 0; f < 4; f++) {
+                    if (source.cards.length === 1 && canPlaceOnFoundation(source.cards[0], f)) {
+                        highlightCards(source, 'foundation', f);
+                        return;
+                    }
+                }
+                
+                for (let t = 0; t < 7; t++) {
+                    if (canPlaceOnTableau(source.cards[0], t)) {
+                        highlightCards(source, 'tableau', t);
+                        return;
+                    }
+                }
+            }
+            
+            if (stock.length === 0 && waste.length > 0) {
+                const stockEl = document.getElementById('stock');
+                stockEl.classList.add('hint-animation');
+                setTimeout(() => stockEl.classList.remove('hint-animation'), 1000);
+            } else {
+                const stockEl = document.getElementById('stock');
+                stockEl.classList.add('hint-animation');
+                setTimeout(() => stockEl.classList.remove('hint-animation'), 1000);
+            }
+        }
+
+        function highlightCards(source, targetType, targetIndex) {
+            const columnEls = document.querySelectorAll('.tableau-column');
+            
+            if (source.location === 'waste') {
+                const wasteEl = document.getElementById('waste');
+                wasteEl.classList.add('hint-highlight');
+                setTimeout(() => wasteEl.classList.remove('hint-highlight'), 1500);
+            } else if (source.location === 'tableau') {
+                columnEls[source.colIndex].querySelectorAll('.card').forEach((card, i) => {
+                    if (i >= source.cardIndex) {
+                        card.classList.add('hint-highlight');
+                        setTimeout(() => card.classList.remove('hint-highlight'), 1500);
+                    }
+                });
+            } else if (source.location === 'foundation') {
+                const foundationEl = document.getElementById(`foundation-${source.colIndex}`);
+                foundationEl.classList.add('hint-highlight');
+                setTimeout(() => foundationEl.classList.remove('hint-highlight'), 1500);
+            }
+            
+if (targetType === 'foundation') {
+                const foundationEl = document.getElementById(`foundation-${targetIndex}`);
+                foundationEl.classList.add('hint-target');
+                setTimeout(() => foundationEl.classList.remove('hint-target'), 1500);
+            } else {
+                columnEls[targetIndex].classList.add('hint-target');
+                setTimeout(() => columnEls[targetIndex].classList.remove('hint-target'), 1500);
+            }
+        }
+
+        function renderCard(card, onClick, onMouseDown) {
+            if (!card.faceUp) {
+                return `<div class="card face-down" ${onClick ? 'onclick="' + onClick + '"' : ''} ${onMouseDown ? 'onmousedown="' + onMouseDown + '"' : ''}></div>`;
+            }
+            return `
+                <div class="card ${card.color}" ${onClick ? 'onclick="' + onClick + '"' : ''} ${onMouseDown ? 'onmousedown="' + onMouseDown + '"' : ''}>
+                    <span class="suit top-left">${card.suit}</span>
+                    <span class="value">${card.value}</span>
+                    <span class="suit bottom-right">${card.suit}</span>
+                </div>
+            `;
+        }
+
+        function render() {
+            if (tableau.some(col => !col)) {
+                tableau = [[], [], [], [], [], [], []];
+            }
+            
+            const totalCards = stock.length + waste.length + foundations.flat().length + tableau.reduce((sum, col) => sum + col.length, 0);
+            if (totalCards !== 52 && totalCards !== 0) {
+                console.error('Card count mismatch:', totalCards);
+            }
+            
+            document.getElementById('score').textContent = score;
+
+            const stockEl = document.getElementById('stock');
+            stockEl.innerHTML = stock.length > 0 ? '' : '<span style="color:#ffd700;font-size:2rem;">↺</span>';
+            stockEl.className = stock.length > 0 ? 'card face-down' : 'card';
+            stockEl.onclick = stock.length > 0 ? drawCard : null;
+
+            const wasteEl = document.getElementById('waste');
+            if (waste.length > 0) {
+                const topCard = waste[waste.length - 1];
+                const cardHtml = renderCard(topCard, "clickCard('waste', 0, 0)", "startDrag(event, 'waste', 0, 0)");
+                const replaced = cardHtml.replace('class="card', 'class="card" id="waste"');
+                wasteEl.outerHTML = replaced;
+            } else {
+                wasteEl.outerHTML = `<div class="card" id="waste" onclick="resetStock()"></div>`;
+            }
+
+            for (let i = 0; i < 4; i++) {
+                const foundationEl = document.getElementById(`foundation-${i}`);
+                const foundation = foundations[i];
+                if (foundation.length > 0) {
+                    const topCard = foundation[foundation.length - 1];
+                    const cardHtml = renderCard(topCard, `handleFoundationClick(${i})`, `startDrag(event, 'foundation', ${i}, 0)`);
+                    foundationEl.innerHTML = cardHtml;
+                } else {
+                    foundationEl.innerHTML = `<span class="placeholder">${suits[i]}</span>`;
+                }
+            }
+
+            const tableauEl = document.getElementById('tableau');
+            tableauEl.innerHTML = '';
+            
+            for (let col = 0; col < 7; col++) {
+                const columnEl = document.createElement('div');
+                columnEl.className = 'tableau-column';
+                columnEl.id = 'tableau-col-' + col;
+                
+                if (!tableau[col]) {
+                    tableau[col] = [];
+                }
+                
+                for (let index = 0; index < tableau[col].length; index++) {
+                    const card = tableau[col][index];
+                    if (!card) continue;
+                    
+                    const cardEl = document.createElement('div');
+                    cardEl.style.position = 'absolute';
+                    cardEl.style.top = (index * 35) + 'px';
+                    cardEl.style.left = '0';
+                    cardEl.style.zIndex = index;
+                    
+                    const cardHtml = renderCard(card, `clickCard('tableau', ${col}, ${index})`, `startDrag(event, 'tableau', ${col}, ${index})`);
+                    cardEl.innerHTML = cardHtml;
+                    
+                    columnEl.appendChild(cardEl);
+                }
+                
+                tableauEl.appendChild(columnEl);
+            }
+        }
+
+        newGame();
+    </script>
+</body>
+</html>
